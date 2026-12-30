@@ -19,6 +19,9 @@ var nickname := ""
 var my_id := 0
 var ping_ms := -1
 var online_count := 0
+var diagnosis := ""
+
+var _http: HTTPRequest
 
 var _ws: WebSocketPeer
 var _total := 0.0
@@ -29,6 +32,10 @@ var _silence := 0.0
 
 
 func _ready() -> void:
+	_http = HTTPRequest.new()
+	_http.timeout = 75.0
+	add_child(_http)
+	_http.request_completed.connect(_on_probe)
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG) == OK:
 		url = str(cfg.get_value("net", "url", ""))
@@ -38,17 +45,69 @@ func _ready() -> void:
 
 
 static func normalize(text: String) -> String:
-	var u := text.strip_edges().trim_suffix("/")
+	# Клавиатура телефона любит заглавную первую букву, пробелы и переносы.
+	var u := text.to_lower().replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
 	if u == "":
 		return ""
-	if u.begins_with("https://"):
-		return "wss://" + u.substr(8)
-	if u.begins_with("http://"):
-		return "ws://" + u.substr(7)
-	if u.begins_with("ws://") or u.begins_with("wss://"):
-		return u
+	var scheme := ""
+	var at := u.find("://")
+	if at >= 0:
+		scheme = u.substr(0, at)
+		u = u.substr(at + 3)
+	u = u.get_slice("/", 0).trim_suffix(".")
+	if scheme == "https" or scheme == "wss" or u.ends_with(".onrender.com"):
+		return "wss://" + u
+	if scheme == "http" or scheme == "ws":
+		return "ws://" + u
 	# Адрес с портом считаем своим сервером без TLS, доменное имя без порта — с TLS.
 	return ("ws://" if u.contains(":") else "wss://") + u
+
+
+# Что не так с адресом; пустая строка — всё в порядке.
+static func address_problem(u: String) -> String:
+	var host := u.get_slice("://", 1)
+	for i in host.length():
+		if host.unicode_at(i) > 127:
+			return "В адресе есть русские буквы"
+	if host.begins_with("dashboard.render.com") or host == "render.com":
+		return "Это адрес панели Render. Нужен адрес вида имя.onrender.com"
+	if host.begins_with("github.com") or host.ends_with(".github.dev"):
+		return "Это адрес GitHub, а нужен адрес сервера .onrender.com"
+	if not host.contains(".") and not host.begins_with("localhost"):
+		return "Неполный адрес. Пример: имя.onrender.com"
+	return ""
+
+
+# Обычный HTTP-запрос к тому же адресу: показывает, на каком этапе обрыв.
+func _probe() -> void:
+	diagnosis = ""
+	_http.cancel_request()
+	_http.request(url.replace("wss://", "https://").replace("ws://", "http://") + "/")
+
+
+func _on_probe(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if state != CONNECTING:
+		return
+	match result:
+		HTTPRequest.RESULT_CANT_RESOLVE:
+			diagnosis = "адрес не найден (ошибка в адресе или DNS)"
+		HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CONNECTION_ERROR, HTTPRequest.RESULT_NO_RESPONSE:
+			diagnosis = "сеть не пускает к серверу, попробуйте VPN или другую сеть"
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
+			diagnosis = "ошибка защищённого соединения, проверьте дату на телефоне и VPN"
+		HTTPRequest.RESULT_TIMEOUT:
+			diagnosis = "сервер не ответил вовремя"
+		HTTPRequest.RESULT_SUCCESS:
+			if code == 404:
+				close("По этому адресу нет сервера (404). Проверьте адрес в Render")
+			elif code >= 400:
+				diagnosis = "сервер отвечает ошибкой %d, откройте Logs в Render" % code
+			elif body.get_string_from_utf8().contains("rubezh"):
+				diagnosis = "сервер доступен, не открывается игровой канал"
+			else:
+				diagnosis = "по адресу отвечает не игровой сервер (или он ещё просыпается)"
+		_:
+			diagnosis = "ошибка сети %d" % result
 
 
 func online() -> bool:
@@ -62,12 +121,17 @@ func connect_to(address: String, player_name: String) -> void:
 	if url == "":
 		_set_status(OFF, "Укажите адрес сервера (кнопка СЕРВЕР)")
 		return
+	var problem := address_problem(url)
+	if problem != "":
+		_set_status(OFF, problem)
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("net", "url", url)
 	cfg.set_value("net", "name", nickname)
 	cfg.save(CONFIG)
 	_total = 0.0
 	_set_status(CONNECTING, "Подключение…")
+	_probe()
 	_open()
 
 
@@ -108,7 +172,7 @@ func _process(delta: float) -> void:
 	if state == CONNECTING:
 		_total += delta
 		if _total > TOTAL_TIMEOUT:
-			close("Сервер не отвечает. Проверьте адрес и интернет")
+			close("Нет связи с %s: %s" % [url, diagnosis if diagnosis != "" else "нет ответа"])
 			return
 		if _ws == null:
 			_retry_wait -= delta
@@ -116,7 +180,7 @@ func _process(delta: float) -> void:
 				_open()
 			return
 		if _total > 6.0:
-			_set_status(CONNECTING, "Сервер просыпается… %d с" % int(_total))
+			_set_status(CONNECTING, "Подключение %d с… %s" % [int(_total), diagnosis if diagnosis != "" else "сервер может просыпаться"])
 
 	_ws.poll()
 	var ready_state := _ws.get_ready_state()

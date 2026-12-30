@@ -1,0 +1,21 @@
+name: Проверка сервера
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Адрес сервера (имя.onrender.com)
+        required: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          URL: ${{ inputs.url }}
+        run: node server/probe.js "$URL"

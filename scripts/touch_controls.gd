@@ -42,6 +42,7 @@ func _buttons() -> Array:
 		["jump", Vector2(w - 330, h - 100), 58.0, "ПРЫЖОК"],
 		["crouch", Vector2(w - 160, h - 75), 55.0, "СЕСТЬ"],
 		["switch", Vector2(w - 100, 100), 55.0, "СМЕНА"],
+		["inspect", Vector2(w - 365, 100), 50.0, "ОСМОТР"],
 		["reload", Vector2(w - 235, 100), 50.0, "ЗАРЯД"],
 		["menu", Vector2(75, 70), 42.0, "МЕНЮ"],
 	]

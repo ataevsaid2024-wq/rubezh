@@ -43,6 +43,7 @@ func _on_action(id: String) -> void:
 	match id:
 		"switch": player.weapons.switch_weapon()
 		"reload": player.weapons.start_reload()
+		"inspect": player.weapons.inspect()
 		"menu": exit_requested.emit()
 
 

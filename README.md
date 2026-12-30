@@ -2,6 +2,8 @@
 
 Godot 4.4.1 (GDScript), сервер на Node.js 22 без зависимостей, связь по WebSocket.
 
+Модели рук, AKR и M9 лежат в `models/`; их генерирует `python3 tools/make_models.py`.
+
 ## Что проверено, а что нет
 
 - Сервер: проверен тестом `node server/test.js` (настоящие WebSocket-клиенты).

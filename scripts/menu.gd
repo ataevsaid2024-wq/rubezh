@@ -15,10 +15,13 @@ var _status: Array[Label] = []
 var _address: LineEdit
 var _nick: LineEdit
 var _time := 0.0
+var _music: AudioStreamPlayer
+var _music_on := true
 
 
 func _ready() -> void:
 	_build_scene()
+	_start_music()
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	_main = _column(layer, 90)
@@ -26,11 +29,16 @@ func _ready() -> void:
 	_text(_main, "минималистичный сетевой шутер", 22, Color(1, 1, 1, 0.65))
 	_button(_main, "ИГРАТЬ", true, func(): play_requested.emit())
 	_button(_main, "СЕРВЕР", false, func(): show_server(true))
+	var music_button := _button(_main, "", false, _toggle_music)
+	music_button.name = "MusicButton"
+	music_button.text = _music_label()
 	_status.append(_text(_main, "", 20, ACCENT))
 
 	_server = _column(layer, 24)
 	_text(_server, "СЕРВЕР", 44, Color.WHITE)
 	_address = _field(_server, "Адрес, например rubezh.onrender.com", Net.url)
+	_address.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
+	_button(_server, "ВСТАВИТЬ АДРЕС", false, func(): _address.text = DisplayServer.clipboard_get().strip_edges())
 	_nick = _field(_server, "Ваше имя", Net.nickname)
 	_nick.max_length = 16
 	_button(_server, "ПОДКЛЮЧИТЬСЯ", true, connect_from_fields)
@@ -62,7 +70,7 @@ func _column(layer: CanvasLayer, top: float) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.position = Vector2(80, top)
 	box.custom_minimum_size.x = 480
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 10)
 	layer.add_child(box)
 	return box
 
@@ -89,10 +97,10 @@ func _style(color: Color) -> StyleBoxFlat:
 	return s
 
 
-func _button(parent: Control, text: String, primary: bool, on_press: Callable) -> void:
+func _button(parent: Control, text: String, primary: bool, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(380, 74 if parent == _main else 62)
+	b.custom_minimum_size = Vector2(380, 74 if parent == _main else 54)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 28)
@@ -102,13 +110,14 @@ func _button(parent: Control, text: String, primary: bool, on_press: Callable) -
 	b.add_theme_stylebox_override("pressed", _style(base.darkened(0.25)))
 	b.pressed.connect(on_press)
 	parent.add_child(b)
+	return b
 
 
 func _field(parent: Control, hint: String, value: String) -> LineEdit:
 	var f := LineEdit.new()
 	f.placeholder_text = hint
 	f.text = value
-	f.custom_minimum_size = Vector2(480, 60)
+	f.custom_minimum_size = Vector2(480, 54)
 	f.add_theme_font_size_override("font_size", 24)
 	parent.add_child(f)
 	return f
@@ -152,3 +161,34 @@ func _process(delta: float) -> void:
 	_time += delta
 	_spin.rotation.y += delta * 0.6
 	_spin.position.y = sin(_time * 1.4) * 0.05
+
+
+# Музыка звучит только в меню: плеер удаляется вместе с ним.
+func _start_music() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://audio.cfg") == OK:
+		_music_on = bool(cfg.get_value("audio", "music", true))
+	var stream: AudioStreamOggVorbis = load("res://audio/menu.ogg")
+	stream.loop = true
+	_music = AudioStreamPlayer.new()
+	_music.stream = stream
+	_music.volume_db = -8.0
+	add_child(_music)
+	if _music_on:
+		_music.play()
+
+
+func _music_label() -> String:
+	return "МУЗЫКА: ВКЛ" if _music_on else "МУЗЫКА: ВЫКЛ"
+
+
+func _toggle_music() -> void:
+	_music_on = not _music_on
+	if _music_on:
+		_music.play()
+	else:
+		_music.stop()
+	(_main.get_node("MusicButton") as Button).text = _music_label()
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", _music_on)
+	cfg.save("user://audio.cfg")

@@ -85,6 +85,10 @@ func _smoke(address: String) -> void:
 		_game.controls.fire = true
 		await get_tree().create_timer(0.5).timeout
 		_game.controls.fire = false
+		_game.player.weapons.start_reload()
+		await get_tree().create_timer(2.5).timeout
+		_game.player.weapons.inspect()
+		await get_tree().create_timer(0.5).timeout
 		_game.player.weapons.switch_weapon()
 		_game.controls.crouch = true
 		_game.controls.move = Vector2(0, -1)

@@ -73,6 +73,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_Q: weapons.switch_weapon()
 			KEY_R: weapons.start_reload()
+			KEY_V: weapons.inspect()
 			KEY_C: controls.crouch = not controls.crouch
 
 

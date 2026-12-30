@@ -28,34 +28,72 @@ static func box(parent: Node, size: Vector3, pos: Vector3, color: Color, rot: Ve
 	return node
 
 
-# Автомат типа АК, ствол смотрит в -Z.
+# Готовые модели из res://models (генератор: tools/make_models.py).
+# имя материала: [текстура, металличность, шероховатость, повторов на метр]
+const SURFACES := {
+	"skin": ["skin", 0.0, 0.62, 9.0],
+	"cloth": ["cloth", 0.0, 0.95, 14.0],
+	"metal": ["metal", 0.6, 0.42, 6.0],
+	"steel": ["metal", 0.85, 0.26, 5.0],
+	"polymer": ["polymer", 0.05, 0.55, 11.0],
+}
+
+static var _surface_materials := {}
+static var _textures := {}
+
+
+static func _texture(path: String) -> Texture2D:
+	if not _textures.has(path):
+		var image: Image = (load(path) as Texture2D).get_image()
+		if image.is_compressed():
+			image.decompress()
+		image.generate_mipmaps()
+		_textures[path] = ImageTexture.create_from_image(image)
+	return _textures[path]
+
+
+static func surface(kind: String) -> StandardMaterial3D:
+	if not _surface_materials.has(kind):
+		var info: Array = SURFACES[kind]
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.albedo_texture = _texture("res://models/%s.png" % info[0])
+		m.normal_enabled = true
+		m.normal_texture = _texture("res://models/%s_n.png" % info[0])
+		m.normal_scale = 0.6
+		m.metallic = info[1]
+		m.roughness = info[2]
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * float(info[3])
+		_surface_materials[kind] = m
+	return _surface_materials[kind]
+
+
+static func _paint(node: Node) -> void:
+	if node is MeshInstance3D:
+		var kind := str(node.name)
+		node.material_override = surface(kind if SURFACES.has(kind) else "polymer")
+	for child in node.get_children():
+		_paint(child)
+
+
+static func model(file: String) -> Node3D:
+	var node: Node3D = (load("res://models/%s.glb" % file) as PackedScene).instantiate()
+	_paint(node)
+	return node
+
+
+# Автомат типа АК, ствол смотрит в -Z. Магазин — отдельный узел "Mag".
 static func rifle() -> Node3D:
 	var root := Node3D.new()
-	var metal := Color(0.13, 0.14, 0.16)
-	var wood := Color(0.48, 0.24, 0.09)
-	box(root, Vector3(0.07, 0.10, 0.36), Vector3(0, 0, 0), metal)                  # ствольная коробка
-	box(root, Vector3(0.06, 0.035, 0.24), Vector3(0, 0.065, -0.02), metal)         # крышка
-	box(root, Vector3(0.076, 0.07, 0.20), Vector3(0, -0.005, -0.27), wood)         # цевьё
-	box(root, Vector3(0.04, 0.035, 0.20), Vector3(0, 0.05, -0.27), wood)           # накладка
-	box(root, Vector3(0.028, 0.028, 0.30), Vector3(0, 0.008, -0.50), metal)        # ствол
-	box(root, Vector3(0.02, 0.075, 0.02), Vector3(0, 0.055, -0.60), metal)         # мушка
-	box(root, Vector3(0.05, 0.13, 0.07), Vector3(0, -0.105, -0.07), metal, Vector3(18, 0, 0))
-	box(root, Vector3(0.048, 0.11, 0.07), Vector3(0, -0.20, -0.125), metal, Vector3(38, 0, 0))  # изогнутый магазин
-	box(root, Vector3(0.05, 0.13, 0.06), Vector3(0, -0.10, 0.12), wood, Vector3(-20, 0, 0))     # рукоять
-	box(root, Vector3(0.06, 0.10, 0.28), Vector3(0, -0.035, 0.31), wood, Vector3(8, 0, 0))      # приклад
+	root.add_child(model("rifle"))
+	var mag := model("rifle_mag")
+	mag.name = "Mag"
+	root.add_child(mag)
 	return root
 
 
-# Штык-нож типа M9, клинок смотрит в -Z.
+# Штык-нож M9, клинок смотрит в -Z.
 static func knife() -> Node3D:
-	var root := Node3D.new()
-	var steel := Color(0.72, 0.75, 0.80)
-	var dark := Color(0.16, 0.20, 0.14)
-	box(root, Vector3(0.042, 0.05, 0.14), Vector3(0, 0, 0.05), dark)               # рукоять
-	box(root, Vector3(0.05, 0.06, 0.02), Vector3(0, 0, 0.13), steel)               # навершие
-	box(root, Vector3(0.03, 0.10, 0.018), Vector3(0, 0, -0.028), dark)             # гарда
-	box(root, Vector3(0.012, 0.052, 0.20), Vector3(0, 0, -0.14), steel)            # клинок
-	box(root, Vector3(0.012, 0.037, 0.037), Vector3(0, -0.007, -0.24), steel, Vector3(45, 0, 0))  # остриё
-	for i in 4:
-		box(root, Vector3(0.014, 0.012, 0.012), Vector3(0, 0.03, -0.06 - i * 0.022), dark)        # пила на обухе
-	return root
+	return model("knife")
