@@ -267,5 +267,5 @@ func _pose_knife(progress: float) -> void:
 		pose = _sample(KNIFE_INSPECT, progress)
 	var base := Basis.from_euler(Vector3(deg_to_rad(28), deg_to_rad(28), deg_to_rad(-12)))
 	var turn := Basis.from_euler(pose[1]) * base
-	var scaled := turn.scaled_local(Vector3.ONE * KNIFE_SCALE)
+	var scaled := turn * Basis.from_scale(Vector3.ONE * KNIFE_SCALE)
 	_knife.transform = Transform3D(scaled, KNIFE_AT + pose[0] - scaled * KNIFE_GRIP)
